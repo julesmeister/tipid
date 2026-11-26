@@ -2,6 +2,7 @@ package com.julesmeister.tipid.user;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,13 +32,18 @@ public class UserProfileService {
         this.clock = clock;
     }
 
+    public Optional<UserProfile> findProfile(
+            String cognitoSubject
+    ) {
+        return repository.findByCognitoSubject(
+                cognitoSubject
+        );
+    }
+
     public UserProfile getRequiredProfile(
             String cognitoSubject
     ) {
-        return repository
-                .findByCognitoSubject(
-                        cognitoSubject
-                )
+        return findProfile(cognitoSubject)
                 .orElseThrow(
                         UserProfileNotFoundException::new
                 );
@@ -56,42 +62,28 @@ public class UserProfileService {
             throw new UserProfileAlreadyExistsException();
         }
 
-        Instant now =
-                clock.instant();
+        Instant now = clock.instant();
 
-        UserProfile profile =
-                new UserProfile(
-                        UUID.randomUUID()
-                                .toString(),
-                        cognitoSubject,
-                        input.username()
-                                .trim(),
-                        input.displayName()
-                                .trim(),
-                        normalizeEmail(
-                                email
-                        ),
-                        now,
-                        now
-                );
-
-        return repository.create(
-                profile
+        UserProfile profile = new UserProfile(
+                UUID.randomUUID().toString(),
+                cognitoSubject,
+                input.username().trim(),
+                input.displayName().trim(),
+                normalizeEmail(email),
+                now,
+                now
         );
+
+        return repository.create(profile);
     }
 
     private String normalizeEmail(
             String email
     ) {
-        if (
-                email == null ||
-                email.isBlank()
-        ) {
+        if (email == null || email.isBlank()) {
             return null;
         }
 
-        return email
-                .trim()
-                .toLowerCase();
+        return email.trim().toLowerCase();
     }
 }

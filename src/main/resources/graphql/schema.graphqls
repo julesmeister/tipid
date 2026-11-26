@@ -17,7 +17,7 @@ input CompleteProfileInput {
 
 type Query {
     ingredients: [Ingredient!]!
-    me: User!
+    me: User
 }
 
 type Mutation {

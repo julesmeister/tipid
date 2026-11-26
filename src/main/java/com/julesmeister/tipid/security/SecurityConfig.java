@@ -35,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/graphiql",
                                 "/graphiql/**",
+                                "/health",
                                 "/error"
                         )
                         .permitAll()
