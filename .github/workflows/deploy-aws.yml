@@ -1,0 +1,79 @@
+name: Deploy Tipid Backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tipid-backend-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+  ECR_REPOSITORY: tipid-backend
+  SERVICE_PARAMETER: /tipid/backend/ecs-service-arn
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Test
+        run: mvn --no-transfer-progress test
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::359949641260:role/TipidGitHubActionsDeployRole
+          aws-region: ap-southeast-1
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:${GITHUB_SHA}"
+          docker build -t "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+          echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update ECS Express service
+        id: ecs
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
+          set -euo pipefail
+          SERVICE_ARN="$(aws ssm get-parameter --name "$SERVICE_PARAMETER" --query Parameter.Value --output text 2>/dev/null || true)"
+          PRIMARY="image=$IMAGE_URI,containerPort=8080"
+          if [ -z "$SERVICE_ARN" ] || [ "$SERVICE_ARN" = "None" ]; then
+            SERVICE_ARN="$(aws ecs create-express-gateway-service --service-name tipid-backend --primary-container "$PRIMARY" --execution-role-arn arn:aws:iam::359949641260:role/TipidEcsTaskExecutionRole --infrastructure-role-arn arn:aws:iam::359949641260:role/TipidEcsExpressInfrastructureRole --task-role-arn arn:aws:iam::359949641260:role/TipidBackendTaskRole --health-check-path /health --cpu 256 --memory 512 --region "$AWS_REGION" --query service.serviceArn --output text --no-cli-pager)"
+            aws ssm put-parameter --name "$SERVICE_PARAMETER" --type String --value "$SERVICE_ARN" --overwrite --no-cli-pager
+          else
+            aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" --primary-container "$PRIMARY" --execution-role-arn arn:aws:iam::359949641260:role/TipidEcsTaskExecutionRole --task-role-arn arn:aws:iam::359949641260:role/TipidBackendTaskRole --health-check-path /health --cpu 256 --memory 512 --region "$AWS_REGION" --no-cli-pager
+          fi
+          echo "service_arn=$SERVICE_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Monitor deployment
+        env:
+          SERVICE_ARN: ${{ steps.ecs.outputs.service_arn }}
+        run: |
+          aws ecs monitor-express-gateway-service --service-arn "$SERVICE_ARN" --region "$AWS_REGION" --no-cli-pager
