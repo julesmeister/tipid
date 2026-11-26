@@ -3,6 +3,25 @@ type Ingredient {
     name: String!
 }
 
+type User {
+    id: ID!
+    username: String!
+    displayName: String!
+    email: String
+}
+
+input CompleteProfileInput {
+    username: String!
+    displayName: String!
+}
+
 type Query {
     ingredients: [Ingredient!]!
+    me: User!
+}
+
+type Mutation {
+    completeProfile(
+        input: CompleteProfileInput!
+    ): User!
 }
