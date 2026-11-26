@@ -26,9 +26,10 @@ public class CurrentUserController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return userProfileService
-                .getRequiredProfile(
+                .findProfile(
                         jwt.getSubject()
-                );
+                )
+                .orElse(null);
     }
 
     @MutationMapping
