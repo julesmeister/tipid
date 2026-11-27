@@ -18,10 +18,108 @@ input CompleteProfileInput {
 type Query {
     ingredients: [Ingredient!]!
     me: User
+    purchases: PurchaseSyncPage!
 }
 
 type Mutation {
     completeProfile(
         input: CompleteProfileInput!
     ): User!
+
+    pushPurchase(
+        input: PurchaseSyncInput!
+    ): PurchaseSyncResult!
+}
+
+type PurchaseSyncResult {
+    purchaseId: ID!
+    updatedAtEpochMillis: Float!
+}
+
+type PurchaseSyncPage {
+    purchases: [PurchaseSyncRecord!]!
+}
+
+type PurchaseSyncRecord {
+    id: ID!
+    storeName: String
+    purchasedAtEpochDay: Float!
+    currency: String!
+    declaredTotal: Float
+    source: String!
+    createdAtEpochMillis: Float!
+    items: [PurchaseItemSyncRecord!]!
+    observations: [PriceObservationSyncRecord!]!
+}
+
+type PurchaseItemSyncRecord {
+    id: ID!
+    purchaseId: ID!
+    pantryItemId: ID
+    name: String!
+    normalizedName: String!
+    quantity: Float!
+    unit: String!
+    category: String!
+    linePrice: Float
+    estimatedShelfLifeDays: Float
+    estimatedExpiryEpochDay: Float
+}
+
+type PriceObservationSyncRecord {
+    id: ID!
+    purchaseId: ID!
+    purchaseItemId: ID!
+    normalizedName: String!
+    displayName: String!
+    storeName: String!
+    currency: String!
+    packQuantity: Float!
+    unit: String!
+    packPrice: Float!
+    unitPrice: Float!
+    observedAtEpochDay: Float!
+    createdAtEpochMillis: Float!
+}
+
+input PurchaseSyncInput {
+    id: ID!
+    storeName: String
+    purchasedAtEpochDay: Float!
+    currency: String!
+    declaredTotal: Float
+    source: String!
+    createdAtEpochMillis: Float!
+    items: [PurchaseItemSyncInput!]!
+    observations: [PriceObservationSyncInput!]!
+}
+
+input PurchaseItemSyncInput {
+    id: ID!
+    purchaseId: ID!
+    pantryItemId: ID
+    name: String!
+    normalizedName: String!
+    quantity: Float!
+    unit: String!
+    category: String!
+    linePrice: Float
+    estimatedShelfLifeDays: Float
+    estimatedExpiryEpochDay: Float
+}
+
+input PriceObservationSyncInput {
+    id: ID!
+    purchaseId: ID!
+    purchaseItemId: ID!
+    normalizedName: String!
+    displayName: String!
+    storeName: String!
+    currency: String!
+    packQuantity: Float!
+    unit: String!
+    packPrice: Float!
+    unitPrice: Float!
+    observedAtEpochDay: Float!
+    createdAtEpochMillis: Float!
 }
