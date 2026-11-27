@@ -2,6 +2,7 @@ package com.julesmeister.tipid.user;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,10 +19,7 @@ public class UserProfileService {
     public UserProfileService(
             UserProfileRepository repository
     ) {
-        this(
-                repository,
-                Clock.systemUTC()
-        );
+        this(repository, Clock.systemUTC());
     }
 
     UserProfileService(
@@ -35,18 +33,14 @@ public class UserProfileService {
     public Optional<UserProfile> findProfile(
             String cognitoSubject
     ) {
-        return repository.findByCognitoSubject(
-                cognitoSubject
-        );
+        return repository.findByCognitoSubject(cognitoSubject);
     }
 
     public UserProfile getRequiredProfile(
             String cognitoSubject
     ) {
         return findProfile(cognitoSubject)
-                .orElseThrow(
-                        UserProfileNotFoundException::new
-                );
+                .orElseThrow(UserProfileNotFoundException::new);
     }
 
     public UserProfile completeProfile(
@@ -54,11 +48,7 @@ public class UserProfileService {
             String email,
             CompleteProfileInput input
     ) {
-        if (
-                repository.findByCognitoSubject(
-                        cognitoSubject
-                ).isPresent()
-        ) {
+        if (repository.findByCognitoSubject(cognitoSubject).isPresent()) {
             throw new UserProfileAlreadyExistsException();
         }
 
@@ -77,6 +67,27 @@ public class UserProfileService {
         return repository.create(profile);
     }
 
+    /**
+     * Stores a trusted email on a profile that was created without one.
+     * Existing emails are never overwritten.
+     */
+    public UserProfile backfillEmail(
+            UserProfile profile,
+            String email
+    ) {
+        String normalized = normalizeEmail(email);
+
+        if (normalized == null) {
+            return profile;
+        }
+
+        if (profile.email() != null && !profile.email().isBlank()) {
+            return profile;
+        }
+
+        return repository.updateEmail(profile, normalized, clock.instant());
+    }
+
     private String normalizeEmail(
             String email
     ) {
@@ -84,6 +95,6 @@ public class UserProfileService {
             return null;
         }
 
-        return email.trim().toLowerCase();
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

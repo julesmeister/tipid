@@ -13,12 +13,14 @@ import org.springframework.stereotype.Controller;
 public class CurrentUserController {
 
     private final UserProfileService userProfileService;
+    private final ProfileEmailResolver profileEmailResolver;
 
     public CurrentUserController(
-            UserProfileService userProfileService
+            UserProfileService userProfileService,
+            ProfileEmailResolver profileEmailResolver
     ) {
-        this.userProfileService =
-                userProfileService;
+        this.userProfileService = userProfileService;
+        this.profileEmailResolver = profileEmailResolver;
     }
 
     @QueryMapping
@@ -26,9 +28,8 @@ public class CurrentUserController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return userProfileService
-                .findProfile(
-                        jwt.getSubject()
-                )
+                .findProfile(jwt.getSubject())
+                .map(profile -> withEmail(profile, jwt))
                 .orElse(null);
     }
 
@@ -41,8 +42,26 @@ public class CurrentUserController {
     ) {
         return userProfileService.completeProfile(
                 jwt.getSubject(),
-                jwt.getClaimAsString("email"),
+                profileEmailResolver.resolve(jwt).orElse(null),
                 input
         );
+    }
+
+    private UserProfile withEmail(
+            UserProfile profile,
+            Jwt jwt
+    ) {
+        if (profile.email() != null && !profile.email().isBlank()) {
+            return profile;
+        }
+
+        try {
+            return profileEmailResolver
+                    .resolve(jwt)
+                    .map(email -> userProfileService.backfillEmail(profile, email))
+                    .orElse(profile);
+        } catch (RuntimeException exception) {
+            return profile;
+        }
     }
 }

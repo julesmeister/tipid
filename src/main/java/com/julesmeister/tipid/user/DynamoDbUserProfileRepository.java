@@ -13,12 +13,13 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
 
 @Repository
 public class DynamoDbUserProfileRepository
         implements UserProfileRepository {
 
-    private static final String SORT_KEY = "PROFILE";
+    private static final String PROFILE_SORT_KEY = "PROFILE";
 
     private final DynamoDbClient dynamoDbClient;
     private final String tableName;
@@ -36,22 +37,11 @@ public class DynamoDbUserProfileRepository
     public Optional<UserProfile> findByCognitoSubject(
             String cognitoSubject
     ) {
-        Map<String, AttributeValue> key = Map.of(
-                "PK",
-                stringValue(
-                        identityPartitionKey(
-                                cognitoSubject
-                        )
-                ),
-                "SK",
-                stringValue(SORT_KEY)
-        );
-
         Map<String, AttributeValue> item =
                 dynamoDbClient.getItem(
                         GetItemRequest.builder()
                                 .tableName(tableName)
-                                .key(key)
+                                .key(key(cognitoSubject))
                                 .consistentRead(true)
                                 .build()
                 ).item();
@@ -65,84 +55,22 @@ public class DynamoDbUserProfileRepository
 
     @Override
     public UserProfile create(
-            UserProfile userProfile
+            UserProfile profile
     ) {
-        Map<String, AttributeValue> item =
-                new HashMap<>();
+        Map<String, AttributeValue> item = new HashMap<>(key(profile.cognitoSubject()));
 
-        item.put(
-                "PK",
-                stringValue(
-                        identityPartitionKey(
-                                userProfile.cognitoSubject()
-                        )
-                )
-        );
+        item.put("entityType", stringValue("USER_PROFILE"));
+        item.put("userId", stringValue(profile.id()));
+        item.put("cognitoSubject", stringValue(profile.cognitoSubject()));
+        item.put("username", stringValue(profile.username()));
+        item.put("displayName", stringValue(profile.displayName()));
 
-        item.put(
-                "SK",
-                stringValue(SORT_KEY)
-        );
-
-        item.put(
-                "entityType",
-                stringValue("USER_PROFILE")
-        );
-
-        item.put(
-                "userId",
-                stringValue(userProfile.id())
-        );
-
-        item.put(
-                "cognitoSubject",
-                stringValue(
-                        userProfile.cognitoSubject()
-                )
-        );
-
-        item.put(
-                "username",
-                stringValue(userProfile.username())
-        );
-
-        item.put(
-                "normalizedUsername",
-                stringValue(
-                        userProfile.username()
-                                .trim()
-                                .toLowerCase()
-                )
-        );
-
-        item.put(
-                "displayName",
-                stringValue(userProfile.displayName())
-        );
-
-        if (
-                userProfile.email() != null &&
-                !userProfile.email().isBlank()
-        ) {
-            item.put(
-                    "email",
-                    stringValue(userProfile.email())
-            );
+        if (profile.email() != null && !profile.email().isBlank()) {
+            item.put("email", stringValue(profile.email()));
         }
 
-        item.put(
-                "createdAt",
-                stringValue(
-                        userProfile.createdAt().toString()
-                )
-        );
-
-        item.put(
-                "updatedAt",
-                stringValue(
-                        userProfile.updatedAt().toString()
-                )
-        );
+        item.put("createdAt", stringValue(profile.createdAt().toString()));
+        item.put("updatedAt", stringValue(profile.updatedAt().toString()));
 
         try {
             dynamoDbClient.putItem(
@@ -150,80 +78,102 @@ public class DynamoDbUserProfileRepository
                             .tableName(tableName)
                             .item(item)
                             .conditionExpression(
-                                    "attribute_not_exists(PK) " +
-                                    "AND attribute_not_exists(SK)"
+                                    "attribute_not_exists(PK) AND attribute_not_exists(SK)"
                             )
                             .build()
             );
-        } catch (
-                ConditionalCheckFailedException exception
-        ) {
+        } catch (ConditionalCheckFailedException exception) {
             throw new UserProfileAlreadyExistsException();
         }
 
-        return userProfile;
+        return profile;
+    }
+
+    @Override
+    public UserProfile updateEmail(
+            UserProfile profile,
+            String email,
+            Instant updatedAt
+    ) {
+        dynamoDbClient.updateItem(
+                UpdateItemRequest.builder()
+                        .tableName(tableName)
+                        .key(key(profile.cognitoSubject()))
+                        .conditionExpression("attribute_exists(PK)")
+                        .updateExpression("SET #email = :email, #updatedAt = :updatedAt")
+                        .expressionAttributeNames(
+                                Map.of(
+                                        "#email", "email",
+                                        "#updatedAt", "updatedAt"
+                                )
+                        )
+                        .expressionAttributeValues(
+                                Map.of(
+                                        ":email", stringValue(email),
+                                        ":updatedAt", stringValue(updatedAt.toString())
+                                )
+                        )
+                        .build()
+        );
+
+        return new UserProfile(
+                profile.id(),
+                profile.cognitoSubject(),
+                profile.username(),
+                profile.displayName(),
+                email,
+                profile.createdAt(),
+                updatedAt
+        );
+    }
+
+    private Map<String, AttributeValue> key(
+            String cognitoSubject
+    ) {
+        return Map.of(
+                "PK", stringValue("IDENTITY#COGNITO#" + cognitoSubject),
+                "SK", stringValue(PROFILE_SORT_KEY)
+        );
     }
 
     private UserProfile toDomain(
             Map<String, AttributeValue> item
     ) {
         return new UserProfile(
-                requiredString(item, "userId"),
-                requiredString(item, "cognitoSubject"),
-                requiredString(item, "username"),
-                requiredString(item, "displayName"),
-                optionalString(item, "email"),
-                Instant.parse(
-                        requiredString(item, "createdAt")
-                ),
-                Instant.parse(
-                        requiredString(item, "updatedAt")
-                )
+                required(item, "userId"),
+                required(item, "cognitoSubject"),
+                required(item, "username"),
+                required(item, "displayName"),
+                optional(item, "email"),
+                Instant.parse(required(item, "createdAt")),
+                Instant.parse(required(item, "updatedAt"))
         );
     }
 
-    private String requiredString(
+    private String required(
             Map<String, AttributeValue> item,
             String name
     ) {
         AttributeValue value = item.get(name);
 
-        if (
-                value == null ||
-                value.s() == null ||
-                value.s().isBlank()
-        ) {
-            throw new IllegalStateException(
-                    "Required DynamoDB attribute is missing: " +
-                    name
-            );
+        if (value == null || value.s() == null || value.s().isBlank()) {
+            throw new IllegalStateException("Missing DynamoDB attribute: " + name);
         }
 
         return value.s();
     }
 
-    private String optionalString(
+    private String optional(
             Map<String, AttributeValue> item,
             String name
     ) {
         AttributeValue value = item.get(name);
-
-        return value == null
-                ? null
-                : value.s();
+        return value == null ? null : value.s();
     }
 
     private AttributeValue stringValue(
             String value
     ) {
-        return AttributeValue.builder()
-                .s(value)
-                .build();
-    }
-
-    private String identityPartitionKey(
-            String cognitoSubject
-    ) {
-        return "IDENTITY#COGNITO#" + cognitoSubject;
+        return AttributeValue.builder().s(value).build();
     }
 }
