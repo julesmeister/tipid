@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.julesmeister.tipid.error.InvalidRequestException;
+import com.julesmeister.tipid.validation.RequestValidation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
@@ -84,11 +84,10 @@ class DynamoDbPurchaseSyncRepository {
             );
         }
 
-        if (writes.size() > 100) {
-            throw new InvalidRequestException(
-                    "A purchase sync graph may contain at most 99 child records."
-            );
-        }
+        RequestValidation.require(
+                writes.size() <= 100,
+                "A purchase sync graph may contain at most 99 child records."
+        );
 
         dynamoDbClient.transactWriteItems(
                 TransactWriteItemsRequest.builder()
@@ -437,51 +436,21 @@ class DynamoDbPurchaseSyncRepository {
     private void validate(
             PurchaseInput input
     ) {
-        if (input == null) {
-            throw new InvalidRequestException(
-                    "Purchase input is required."
-            );
-        }
-
-        if (
-                input.id() == null ||
-                input.id().isBlank()
-        ) {
-            throw new InvalidRequestException(
-                    "Purchase id is required."
-            );
-        }
-
-        if (
-                input.currency() == null ||
-                input.currency().isBlank()
-        ) {
-            throw new InvalidRequestException(
-                    "Purchase currency is required."
-            );
-        }
+        RequestValidation.requirePresent(input, "Purchase input is required.");
+        RequestValidation.requireNotBlank(input.id(), "Purchase id is required.");
+        RequestValidation.requireNotBlank(input.currency(), "Purchase currency is required.");
 
         for (PurchaseItemInput item : input.items()) {
-            if (!input.id().equals(item.purchaseId())) {
-                throw new InvalidRequestException(
-                        "Purchase item belongs to another purchase."
-                );
-            }
+            RequestValidation.require(input.id().equals(item.purchaseId()),
+                    "Purchase item belongs to another purchase.");
         }
 
         for (
                 PriceObservationInput observation :
                         input.observations()
         ) {
-            if (
-                    !input.id().equals(
-                            observation.purchaseId()
-                    )
-            ) {
-                throw new InvalidRequestException(
-                        "Price observation belongs to another purchase."
-                );
-            }
+            RequestValidation.require(input.id().equals(observation.purchaseId()),
+                    "Price observation belongs to another purchase.");
         }
     }
 

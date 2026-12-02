@@ -106,6 +106,15 @@ Unexpected errors use Spring GraphQL's generic internal error response and are l
 server-side. GraphQL parse, schema, and variable-coercion errors use GraphQL's standard
 error format. Authentication failures are handled by Spring Security at the HTTP layer.
 
+### Request validation
+
+Use Jakarta Bean Validation annotations with `@Valid` for GraphQL input models, as
+in `CompleteProfileInput`. For request rules that cannot be expressed as field
+constraints, `RequestValidation` provides `requirePresent`, `requireNotBlank`, and
+`require`. These throw `InvalidRequestException`, which is returned as an
+`INVALID_REQUEST` GraphQL error. Validation must run before persistence or other
+side effects. Error messages must not include submitted values or sensitive data.
+
 ## Health Check
 
 The deployment health endpoint is:
