@@ -90,6 +90,22 @@ US-001 provides:
 - `me`: loads the authenticated user's Tipid profile
 - `completeProfile`: creates the Tipid profile after Cognito registration
 
+### GraphQL errors
+
+Errors raised while executing an operation use the standard GraphQL `errors` array.
+Known application errors include a stable `extensions.code`:
+
+| Code | Meaning |
+| --- | --- |
+| `VALIDATION_FAILED` | Input validation failed; `extensions.fields` lists the invalid property paths without input values. |
+| `INVALID_REQUEST` | A request violates a purchase-sync rule. |
+| `PROFILE_ALREADY_EXISTS` | A profile already exists for the authenticated account. |
+| `PROFILE_NOT_FOUND` | The requested profile does not exist. |
+
+Unexpected errors use Spring GraphQL's generic internal error response and are logged
+server-side. GraphQL parse, schema, and variable-coercion errors use GraphQL's standard
+error format. Authentication failures are handled by Spring Security at the HTTP layer.
+
 ## Health Check
 
 The deployment health endpoint is:
