@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.julesmeister.tipid.error.InvalidRequestException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
@@ -84,7 +85,7 @@ class DynamoDbPurchaseSyncRepository {
         }
 
         if (writes.size() > 100) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "A purchase sync graph may contain at most 99 child records."
             );
         }
@@ -437,7 +438,7 @@ class DynamoDbPurchaseSyncRepository {
             PurchaseInput input
     ) {
         if (input == null) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Purchase input is required."
             );
         }
@@ -446,7 +447,7 @@ class DynamoDbPurchaseSyncRepository {
                 input.id() == null ||
                 input.id().isBlank()
         ) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Purchase id is required."
             );
         }
@@ -455,14 +456,14 @@ class DynamoDbPurchaseSyncRepository {
                 input.currency() == null ||
                 input.currency().isBlank()
         ) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "Purchase currency is required."
             );
         }
 
         for (PurchaseItemInput item : input.items()) {
             if (!input.id().equals(item.purchaseId())) {
-                throw new IllegalArgumentException(
+                throw new InvalidRequestException(
                         "Purchase item belongs to another purchase."
                 );
             }
@@ -477,7 +478,7 @@ class DynamoDbPurchaseSyncRepository {
                             observation.purchaseId()
                     )
             ) {
-                throw new IllegalArgumentException(
+                throw new InvalidRequestException(
                         "Price observation belongs to another purchase."
                 );
             }
