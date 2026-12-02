@@ -1,5 +1,8 @@
 package com.julesmeister.tipid.security;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -54,34 +57,62 @@ public class SecurityConfig {
 
     @Bean
     JwtDecoder jwtDecoder(
-            @Value(
-                    "${spring.security.oauth2.resourceserver.jwt.issuer-uri}"
-            )
-            String issuer
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}")
+            String issuer,
+            @Value("${tipid.security.allowed-client-ids}")
+            String allowedClientIds
     ) {
         NimbusJwtDecoder decoder =
-                NimbusJwtDecoder.withIssuerLocation(
-                        issuer
-                ).build();
-
-        OAuth2TokenValidator<Jwt> issuerValidator =
-                JwtValidators.createDefaultWithIssuer(
-                        issuer
-                );
-
-        OAuth2TokenValidator<Jwt> accessTokenValidator =
-                new JwtClaimValidator<>(
-                        "token_use",
-                        "access"::equals
-                );
+                NimbusJwtDecoder.withIssuerLocation(issuer).build();
 
         decoder.setJwtValidator(
-                new DelegatingOAuth2TokenValidator<>(
-                        issuerValidator,
-                        accessTokenValidator
-                )
+                tokenValidator(issuer, parseClientIds(allowedClientIds))
         );
 
         return decoder;
+    }
+
+    /** Cognito app client IDs allowed to call the API, from a comma-separated list. */
+    static Set<String> parseClientIds(String raw) {
+        Set<String> ids = new HashSet<>();
+
+        if (raw != null) {
+            for (String part : raw.split(",")) {
+                String id = part.trim();
+
+                if (!id.isEmpty()) {
+                    ids.add(id);
+                }
+            }
+        }
+
+        if (ids.isEmpty()) {
+            throw new IllegalStateException(
+                    "tipid.security.allowed-client-ids must list at least one Cognito app client ID."
+            );
+        }
+
+        return ids;
+    }
+
+    /** Accepts only a Cognito access token from this pool, issued to an allowed app client. */
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, Set<String> clientIds) {
+        OAuth2TokenValidator<Jwt> issuerValidator =
+                JwtValidators.createDefaultWithIssuer(issuer);
+
+        OAuth2TokenValidator<Jwt> accessTokenValidator =
+                new JwtClaimValidator<>("token_use", "access"::equals);
+
+        OAuth2TokenValidator<Jwt> clientValidator =
+                new JwtClaimValidator<String>(
+                        "client_id",
+                        value -> value != null && clientIds.contains(value)
+                );
+
+        return new DelegatingOAuth2TokenValidator<>(
+                issuerValidator,
+                accessTokenValidator,
+                clientValidator
+        );
     }
 }
