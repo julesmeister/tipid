@@ -47,6 +47,7 @@ public class SecurityConfig {
                         .anyRequest()
                         .permitAll()
                 )
+                .cors(org.springframework.security.config.Customizer.withDefaults())
                 .oauth2ResourceServer(resourceServer ->
                         resourceServer.jwt(
                                 Customizer.withDefaults()
